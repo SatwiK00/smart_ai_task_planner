@@ -9,6 +9,19 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 export const generatePlan = async (req, res) => {
   try {
     const { goal } = req.body;
+    
+    // Validate input
+    if (!goal || !goal.trim()) {
+      return res.status(400).json({ message: "Goal is required" });
+    }
+    
+    // Check if API key is configured
+    if (!process.env.GEMINI_API_KEY) {
+      console.error("❌ GEMINI_API_KEY is not configured");
+      return res.status(500).json({ message: "AI service not configured" });
+    }
+    
+    console.log("🚀 Generating plan for goal:", goal);
     const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
     const prompt = `
@@ -33,8 +46,11 @@ Return ONLY valid JSON in the format below — no markdown, no backticks.
 Goal: ${goal}
 `;
 
+    console.log("📝 Sending prompt to Gemini AI...");
     const result = await model.generateContent(prompt);
     const text = result.response.text().trim();
+    
+    console.log("🤖 Raw AI response:", text.substring(0, 200) + "...");
 
     // Clean up unwanted formatting
     const cleanText = text
@@ -46,18 +62,33 @@ Goal: ${goal}
     let plan;
     try {
       plan = JSON.parse(cleanText);
+      console.log("✅ Successfully parsed AI response as JSON");
     } catch (error) {
-      console.warn("⚠️ Failed to parse AI response as JSON. Returning raw text instead.");
+      console.warn("⚠️ Failed to parse AI response as JSON:", error.message);
+      console.warn("Raw response:", cleanText);
       plan = cleanText;
     }
 
     // Save to MongoDB
-    const savedPlan = await TaskPlan.create({ goal, plan });
-    console.log("✅ Plan saved:", savedPlan._id);
+    try {
+      const savedPlan = await TaskPlan.create({ goal, plan });
+      console.log("✅ Plan saved to database:", savedPlan._id);
+    } catch (dbError) {
+      console.warn("⚠️ Failed to save to database:", dbError.message);
+      // Continue anyway - we can still return the plan
+    }
 
     res.json({ goal, plan });
   } catch (error) {
-    console.error("Gemini API Error:", error);
-    res.status(500).json({ message: "Error generating plan with Gemini" });
+    console.error("❌ Gemini API Error:", error);
+    console.error("Error details:", {
+      message: error.message,
+      code: error.code,
+      status: error.status
+    });
+    res.status(500).json({ 
+      message: "Error generating plan with Gemini",
+      error: error.message 
+    });
   }
 };

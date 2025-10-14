@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import axios from "axios";
-import PlanDisplay from "./components/PlanDisplay"; // Import the display component
+import PlanDisplay from "./components/PlanDisplay";
 
-// Local backend endpoint
 const API_ENDPOINT = "http://localhost:5000/api/planner";
 
 function App() {
@@ -13,7 +12,10 @@ function App() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!goal.trim()) return;
+    if (!goal.trim()) {
+      setError("Please enter a goal to get started.");
+      return;
+    }
 
     setIsLoading(true);
     setPlan(null);
@@ -22,58 +24,79 @@ function App() {
     try {
       const response = await axios.post(API_ENDPOINT, { goal });
 
-      // ✅ Backend returns { goal, plan }
-      // The `plan` is the actual array we want to display
-      const planData = response.data.plan;
+      // Backend returns { goal, plan } → normalize for PlanDisplay
+      const raw = response.data;
+      const normalizedPlan = {
+        main_goal: raw.goal || "Generated Plan",
+        tasks: Array.isArray(raw.plan)
+          ? raw.plan.map((t, index) => ({
+              id: index + 1,
+              task_breakdown: t.task_breakdown || "No description provided.",
+              dependencies: t.dependencies || [],
+              suggested_deadlines:
+                t.estimated_timeline || t.suggested_deadlines || "N/A",
+            }))
+          : [],
+      };
 
-      setPlan(planData);
+      setPlan(normalizedPlan);
     } catch (err) {
       console.error("❌ Error fetching plan:", err);
-      setError("Failed to generate a plan. The AI might be busy. Please try again.");
+      setError("An error occurred while generating the plan. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-col items-center mt-12 p-4 min-h-screen w-full bg-gray-50">
-      <h1 className="text-4xl font-bold mb-2 text-center">🧠 Smart Task Planner</h1>
-      <p className="text-gray-600 mb-6 text-center">
-        Let AI break down your goals into actionable steps with timelines.
-      </p>
+    <div className="min-h-screen bg-gray-50 font-sans antialiased">
+      <main className="container mx-auto px-4 py-8 md:py-16">
+        <header className="text-center max-w-3xl mx-auto">
+          <h1 className="text-4xl md:text-5xl font-bold text-gray-800 tracking-tight">
+            From <span className="text-blue-600">Idea</span> to Actionable{" "}
+            <span className="text-blue-600">Plan</span>
+          </h1>
+          <p className="mt-4 text-lg text-gray-600">
+            Describe your goal, and let our AI craft a detailed, step-by-step roadmap to help you achieve it.
+          </p>
+        </header>
 
-      {/* Form Section */}
-      <form onSubmit={handleSubmit} className="w-full max-w-2xl flex gap-2">
-        <input
-          type="text"
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-          placeholder="e.g., Launch a new SaaS product in 3 months"
-          className="flex-grow border p-3 rounded-md shadow-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="bg-blue-600 text-white px-6 py-3 font-semibold rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-blue-300 disabled:cursor-not-allowed"
-        >
-          {isLoading ? "Generating..." : "Generate Plan"}
-        </button>
-      </form>
+        {/* Input Form */}
+        <div className="mt-10 max-w-2xl mx-auto">
+          <form onSubmit={handleSubmit} className="relative">
+            <input
+              type="text"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="e.g., Build a personal portfolio website in one month"
+              className="w-full pl-4 pr-32 py-4 text-gray-900 bg-white border border-gray-300 rounded-full shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+            />
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="absolute inset-y-0 right-0 m-1.5 px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 rounded-full shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-blue-300 disabled:cursor-not-allowed transition-colors"
+            >
+              {isLoading ? "Generating..." : "Generate Plan"}
+            </button>
+          </form>
+          {error && <p className="mt-2 text-sm text-red-600 text-center">{error}</p>}
+        </div>
 
-      {/* Conditional Rendering */}
-      {isLoading && (
-        <p className="mt-8 text-gray-600 animate-pulse">
-          ⏳ Analyzing your goal and building a plan...
-        </p>
-      )}
-      {error && (
-        <p className="mt-8 text-red-600 bg-red-100 p-4 rounded-md w-full max-w-2xl text-center">
-          {error}
-        </p>
-      )}
-
-      {/* Display Plan */}
-      {plan && <PlanDisplay plan={plan} />}
+        {/* Results Section */}
+        <div className="mt-12">
+          {isLoading && (
+            <div className="flex flex-col items-center text-center">
+              <p className="font-semibold text-gray-700">
+                AI is building your roadmap...
+              </p>
+              <div className="mt-4 w-48 h-1 bg-gray-200 rounded-full overflow-hidden">
+                <div className="h-full bg-blue-600 rounded-full animate-pulse"></div>
+              </div>
+            </div>
+          )}
+          {plan && <PlanDisplay plan={plan} />}
+        </div>
+      </main>
     </div>
   );
 }
